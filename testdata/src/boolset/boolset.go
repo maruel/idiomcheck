@@ -9,7 +9,7 @@ import (
 )
 
 func localSet(keys []string) []string {
-	seen := map[string]bool{} // want `boolset: seen only ever stores true: declare it map\[string\]struct\{\} instead of map\[string\]bool`
+	seen := map[string]bool{} // want `boolset: seen only ever stores true: declare it map\[string\]struct\{\}, or a slice for a small fixed set, instead of map\[string\]bool`
 	var out []string
 	for _, k := range keys {
 		if seen[k] {
@@ -59,18 +59,19 @@ func visit(n int, seen map[int]bool) { // want `boolset: seen only ever stores t
 }
 
 func walk() {
-	visited := make(map[int]bool) // want `boolset: visited only ever stores true`
+	// A set is reported once, at its earliest declaration: seen in visit.
+	visited := make(map[int]bool)
 	visit(0, visited)
 }
 
 func collect() map[string]bool { // want `boolset: result only ever stores true`
-	m := map[string]bool{} // want `boolset: m only ever stores true`
+	m := map[string]bool{}
 	m["x"] = true
 	return m
 }
 
 func useCollect() bool {
-	got := collect() // want `boolset: got only ever stores true`
+	got := collect()
 	return got["x"]
 }
 
@@ -212,7 +213,7 @@ func clonedFalse() bool {
 func clonedSet() bool {
 	src := map[string]bool{} // want `boolset: src only ever stores true`
 	src["a"] = true
-	dup := maps.Clone(src) // want `boolset: dup only ever stores true`
+	dup := maps.Clone(src)
 	dup["b"] = true
 	return dup["a"]
 }

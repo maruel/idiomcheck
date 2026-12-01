@@ -53,10 +53,15 @@ exception with `//nolint:idiomcheck // reason`.
   or `*testing.F`, in any file: its stack capture slows tests. Every call is
   reported. A call alone on its line carries a fix deleting it, even when its
   parameter becomes unused; the fix is withheld only when the call is the sole
-  use of a local variable, since that deletion would not compile.
+  use of a local variable, since that deletion would not compile. A parameter
+  left unused makes revive or unparam fail: remove it from the helper and its
+  callers.
 - `boolset`: a `map[K]bool` variable, field, parameter or result whose every
-  stored value is the constant `true` is a set; declare it `map[K]struct{}`. A
-  map storing any other value is not a set and is accepted. The analysis
+  stored value is the constant `true` is a set; declare it `map[K]struct{}`,
+  or a slice for a small fixed set. Each set is reported once, at its
+  earliest declaration; the compiler then leads to the other declarations its
+  values flow through. A map storing any other value is not a set and is
+  accepted. The analysis
   follows the map across assignments, struct literals, `maps.Clone`, and
   calls and returns of the package's unexported functions, generated files
   included. It reports nothing when a writer is out of sight: an exported
@@ -79,10 +84,15 @@ exception with `//nolint:idiomcheck // reason`.
   called variable and the arguments, where a testing handle, as in
   `cleanupFor(t)`, is shared. A deferred function literal releases the
   operands of the outermost calls in its body, outside nested literals; a
-  call in the arguments or receiver of another only computes a value. A helper's `defer` on its own locals, and an `Unlock` or `RUnlock`
-  matching a `Lock` or `RLock` in the same function, are accepted. A deferred
-  function literal calling the builtin `recover` is always accepted, as is a
-  closure or goroutine that only captures `t`.
+  call in the arguments or receiver of another only computes a value. A
+  helper's `defer` on its own locals, and an `Unlock` or `RUnlock` matching a
+  `Lock` or `RLock` in the same function, are accepted. A deferred function
+  literal calling the builtin `recover` is always accepted, as is a closure
+  or goroutine that only captures `t`. Moving a `defer` into `t.Cleanup`
+  changes when its arguments are evaluated: `defer x.Close(t.Context())`
+  reads the context at the `defer`, while inside a `t.Cleanup` function
+  `t.Context()` is already canceled. Evaluate such arguments before
+  registering the cleanup.
 - `testsleep`: a `time.Sleep` call in a `_test.go` file, except lexically inside
   the function literal passed to `synctest.Test`, where time is virtual. A
   sleep in a helper function, or in a function value passed to

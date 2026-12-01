@@ -257,6 +257,22 @@ func (c *checker) checkTestBodies() {
 					c.report(ruleTestDefer, n, "replace defer with "+t+".Cleanup in a function taking a testing parameter; Cleanup also waits for parallel subtests")
 				}
 			case *ast.CallExpr:
+				// TODO: testsleep only reports time.Sleep, but a test that
+				// paces or polls on the real clock with time.Ticker,
+				// time.NewTicker, time.Tick, time.After, time.NewTimer or
+				// time.AfterFunc also waits in real time. A first scan found
+				// about 205 such calls in _test.go files of the owner's
+				// consumers (gomode 38, mddb 41, caic 126), mostly select
+				// timeout guards: `case <-time.After(5 * time.Second):
+				// t.Fatal(...)` only bounds a hang and costs nothing when the
+				// awaited event arrives first, so reporting every call would be
+				// noisy. Pacing waits every time: a ticker or a time.After in a
+				// loop that rechecks a condition, or a timer whose expiry is
+				// the awaited event. Follow-up: report a channel from these
+				// functions when it is received in a loop body or is the only
+				// case of its select, outside a synctest bubble, and accept a
+				// select where it guards another case. Measure the hits on the
+				// consumers before enabling it.
 				if isFunc(c.callee(n), "time", "Sleep") && !c.inBubble(cur) {
 					c.report(ruleTestSleep, n, "time.Sleep in a test waits on the real clock; synchronize explicitly or sleep inside synctest.Test")
 				}

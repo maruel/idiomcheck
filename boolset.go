@@ -13,6 +13,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"path/filepath"
 	"slices"
 
@@ -63,8 +64,8 @@ func newBoolSets(c *checker) *boolSets {
 	}
 }
 
-// check reports each declared node of a set class. Writers in generated files
-// count; only the reports skip them.
+// check reports each set class once, at its earliest declaration outside
+// generated files. Writers in generated files count.
 func (b *boolSets) check() {
 	b.hiddenTests = b.testsHidden()
 	b.collectLocal()
@@ -89,18 +90,22 @@ func (b *boolSets) check() {
 			b.taint(v)
 		}
 	}
-	var sets []*types.Var
-	for v := range b.decls {
+	decls := slices.SortedFunc(maps.Keys(b.decls), func(x, y *types.Var) int { return cmp.Compare(x.Pos(), y.Pos()) })
+	// A set is reported once, at its earliest declaration; the compiler then
+	// leads to the other declarations its values flow through.
+	reported := map[*types.Var]struct{}{}
+	for _, v := range decls {
 		if b.c.isGenerated(v.Pos()) {
 			continue
 		}
 		r := b.find(v)
-		if _, ok := b.tainted[r]; !ok && b.stores[r] != 0 {
-			sets = append(sets, v)
+		if _, ok := b.tainted[r]; ok || b.stores[r] == 0 {
+			continue
 		}
-	}
-	slices.SortFunc(sets, func(x, y *types.Var) int { return cmp.Compare(x.Pos(), y.Pos()) })
-	for _, v := range sets {
+		if _, ok := reported[r]; ok {
+			continue
+		}
+		reported[r] = struct{}{}
 		m, _ := v.Type().(*types.Map)
 		key := types.TypeString(m.Key(), func(p *types.Package) string {
 			if p == b.c.pass.Pkg {
@@ -120,7 +125,7 @@ func (b *boolSets) check() {
 			}
 		}
 		b.c.reportAt(ruleBoolSet, v.Pos(), token.NoPos,
-			name+" only ever stores true: declare it map["+key+"]struct{} instead of map["+key+"]bool")
+			name+" only ever stores true: declare it map["+key+"]struct{}, or a slice for a small fixed set, instead of map["+key+"]bool")
 	}
 }
 

@@ -5,11 +5,15 @@ with the name of its rule:
 
 - `testhelper`: every call to `t.Helper()`. A call alone on its line carries a
   fix that deletes it, except when the call is the sole use of a local
-  variable, since that deletion would not compile.
+  variable, since that deletion would not compile. Remove a parameter the fix
+  leaves unused, which revive and unparam reject.
 - `boolset`: a `map[K]bool` whose every stored value is `true`. Declare it
-  `map[K]struct{}`.
+  `map[K]struct{}`, or a slice for a small fixed set. Each set is reported
+  once, at its earliest declaration.
 - `testdefer`: a `defer` in a test body, or a `defer` in a test helper that
-  releases something shared with the test. Use `t.Cleanup`.
+  releases something shared with the test. Use `t.Cleanup`, and evaluate
+  arguments such as `t.Context()` before registering it, since the context is
+  canceled when cleanups run.
 - `testsleep`: a `time.Sleep` in a `_test.go` file outside a `synctest.Test`
   bubble.
 - `methodtest`: a top-level `TestFooBar` or `BenchmarkFooBar` where `Bar` is a
