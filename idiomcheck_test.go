@@ -1,0 +1,25 @@
+// Copyright 2026 Marc-Antoine Ruel. All Rights Reserved. Use of this
+// source code is governed by the Apache v2 license that can be found in the
+// LICENSE file.
+
+// Tests for each idiomcheck rule over the packages in testdata/src.
+
+package idiomcheck
+
+import (
+	"testing"
+
+	"golang.org/x/tools/go/analysis/analysistest"
+)
+
+func TestAnalyzer(t *testing.T) {
+	dir := analysistest.TestData()
+	t.Run("testhelper", func(t *testing.T) {
+		analysistest.RunWithSuggestedFixes(t, dir, Analyzer, "testhelper")
+	})
+	for _, pkg := range []string{"boolset", "boolsetvariant", "boolsetxtest", "methodtest", "methodxtest", "testdefer", "testsleep"} {
+		t.Run(pkg, func(t *testing.T) {
+			analysistest.Run(t, dir, Analyzer, pkg)
+		})
+	}
+}

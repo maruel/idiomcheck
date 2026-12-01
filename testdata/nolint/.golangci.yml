@@ -1,0 +1,17 @@
+# Only idiomcheck and nolintlint, which requires a reason and a linter name.
+version: "2"
+linters:
+  default: none
+  enable:
+    - idiomcheck
+    - nolintlint
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    custom:
+      idiomcheck:
+        type: module
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
