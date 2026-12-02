@@ -1,4 +1,1 @@
 # Pending idiomcheck release notes
-- The README now says to pass `context.WithoutCancel(t.Context())` to a cleanup whose work must not be canceled; `t.Context()` is canceled before cleanups run however early it is read.
-- `testdefer` accepts `x.Lock()` followed by `defer x.Unlock()` or `defer func() { x.Unlock() }()`, or `RLock` and `RUnlock`, in a test body as it does in helpers; drop the `//nolint:idiomcheck` on those unlocks. The lock must now precede the deferred unlock, in helpers too, and a helper's deferred function literal that mixes such an unlock with other calls is reported unless the mutex is the helper's own local.
-- `methodtest` reports `TestFooBarVariant` and `BenchmarkFooBarVariant` where `Foo` has method `Bar` and the variant starts with an upper-case letter; move each new hit into `TestFoo` as `t.Run("Bar", ...)`.
