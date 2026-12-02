@@ -429,6 +429,12 @@ func (c *checker) inBubble(cur inspector.Cursor) bool {
 // checkMethodTests reports top-level TestFooBar and BenchmarkFooBar functions
 // whose name splits unambiguously into a type Foo of the package and one of
 // its declared methods Bar.
+//
+// TODO: a name that runs a suffix into the method, such as
+// TestLifecycleSyncRecords for Lifecycle.Sync, is not reported because only a
+// suffix after "_" is accepted as a variant. Accept an upper-case suffix after
+// Bar when no other split explains the name, then rescan apisdkgen, gomode,
+// mddb and caic and move the new hits into TestFoo subtests.
 func (c *checker) checkMethodTests() {
 	idx := c.indexMethods()
 	for _, file := range c.files {

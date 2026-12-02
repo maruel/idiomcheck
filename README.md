@@ -89,10 +89,10 @@ exception with `//nolint:idiomcheck // reason`.
   `Lock` or `RLock` in the same function, are accepted. A deferred function
   literal calling the builtin `recover` is always accepted, as is a closure
   or goroutine that only captures `t`. Moving a `defer` into `t.Cleanup`
-  changes when its arguments are evaluated: `defer x.Close(t.Context())`
-  reads the context at the `defer`, while inside a `t.Cleanup` function
-  `t.Context()` is already canceled. Evaluate such arguments before
-  registering the cleanup.
+  can change its context: `t.Context()` is canceled just before cleanups run,
+  even when read before registering the cleanup. Pass
+  `context.WithoutCancel(t.Context())` to a cleanup whose work must not be
+  canceled.
 - `testsleep`: a `time.Sleep` call in a `_test.go` file, except lexically inside
   the function literal passed to `synctest.Test`, where time is virtual. A
   sleep in a helper function, or in a function value passed to
