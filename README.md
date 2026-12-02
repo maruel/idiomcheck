@@ -85,8 +85,12 @@ exception with `//nolint:idiomcheck // reason`.
   `cleanupFor(t)`, is shared. A deferred function literal releases the
   operands of the outermost calls in its body, outside nested literals; a
   call in the arguments or receiver of another only computes a value. A
-  helper's `defer` on its own locals, and an `Unlock` or `RUnlock` matching a
-  `Lock` or `RLock` in the same function, are accepted. A deferred function
+  helper's `defer` on its own locals is accepted, as is a deferred function
+  literal whose outermost calls each release a local. In any function taking
+  a testing parameter, `defer x.Unlock()` is accepted when the same function,
+  outside its function literals, calls `x.Lock()` on the same receiver before
+  it; `RUnlock` likewise matches `RLock`. A deferred function literal whose
+  outermost calls all are such unlocks is accepted too. A deferred function
   literal calling the builtin `recover` is always accepted, as is a closure
   or goroutine that only captures `t`. Moving a `defer` into `t.Cleanup`
   can change its context: `t.Context()` is canceled just before cleanups run,
@@ -105,7 +109,12 @@ exception with `//nolint:idiomcheck // reason`.
   `BenchmarkFoo` as `b.Run("Bar", ...)`. The name matches `FooBar`, `Foo_Bar`,
   either followed by `_variant`, with the first letter of unexported names
   upper cased. It is accepted when a package-level function or type is named
-  `FooBar`, or when the name splits into more than one type and method.
+  `FooBar`, or when the name splits into more than one type and method. When
+  no such split names a method, a variant starting with an upper-case letter,
+  as in `TestFooBarVariant`, is matched too: the longest method name wins, so
+  `TestFooBarBazX` names `Bar` or, when declared, `BarBaz`. It is accepted when
+  a package-level function or type whose name is longer than `Foo` ends at a
+  word boundary of the name, such as type `FooBar`.
 - Generated files are skipped.
 
 ## License

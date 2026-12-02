@@ -12,7 +12,8 @@
 //   - testdefer: a defer statement in a _test.go file directly in a test
 //     body, or in a helper taking a testing parameter when it releases
 //     something shared with the test; t.Cleanup also waits for parallel
-//     subtests. A deferred recover handler is accepted.
+//     subtests. A deferred recover handler is accepted, as is an unlock of a
+//     mutex that the same function locks.
 //   - testsleep: a time.Sleep call in a _test.go file outside the function
 //     literal passed to synctest.Test.
 //   - methodtest: a top-level TestFooBar or BenchmarkFooBar where Foo is a
@@ -253,7 +254,7 @@ func (c *checker) checkTestBodies() {
 			switch n := cur.Node().(type) {
 			case *ast.DeferStmt:
 				t, fn, ok := c.testFunc(cur)
-				if ok && !c.recovers(n.Call) && (c.isTestBody(fn) || !c.helperOwned(fn, n.Call)) {
+				if ok && !c.recovers(n.Call) && !c.releasesOwnLocks(fn, n.Call) && (c.isTestBody(fn) || !c.helperOwned(fn, n.Call)) {
 					c.report(ruleTestDefer, n, "replace defer with "+t+".Cleanup in a function taking a testing parameter; Cleanup also waits for parallel subtests")
 				}
 			case *ast.CallExpr:
@@ -326,16 +327,11 @@ func (c *checker) isTestBody(fn inspector.Cursor) bool {
 	return false
 }
 
-// helperOwned reports whether the deferred call in the helper at fn releases
-// only what the helper owns: it unlocks a mutex that the helper locks, or the
-// operand of the call is owned. A deferred function literal releases the
+// helperOwned reports whether the operand of the deferred call in the helper
+// at fn is owned by the helper. A deferred function literal releases the
 // operands of the outermost calls in its body, outside nested literals, and
-// its arguments; an unlock among those calls matching a lock of the helper
-// is owned too.
+// its arguments.
 func (c *checker) helperOwned(fn inspector.Cursor, call *ast.CallExpr) bool {
-	if c.unlocksOwnLock(fn, call) {
-		return true
-	}
 	o := ownership{c: c, body: funcBody(fn), deferred: call}
 	lit, ok := call.Fun.(*ast.FuncLit)
 	if !ok {
@@ -349,7 +345,7 @@ func (c *checker) helperOwned(fn inspector.Cursor, call *ast.CallExpr) bool {
 		case *ast.CallExpr:
 			// A call in the arguments or receiver of another computes a
 			// value and releases nothing.
-			owned = owned && (c.unlocksOwnLock(fn, n) || o.callOwned(n))
+			owned = owned && o.callOwned(n)
 			return false
 		}
 		return owned
@@ -357,9 +353,33 @@ func (c *checker) helperOwned(fn inspector.Cursor, call *ast.CallExpr) bool {
 	return owned
 }
 
+// releasesOwnLocks reports whether the deferred call unlocks mutexes that the
+// function at fn locks: it is such an unlock, or a function literal whose
+// outermost calls, outside nested literals, all are.
+func (c *checker) releasesOwnLocks(fn inspector.Cursor, call *ast.CallExpr) bool {
+	lit, ok := call.Fun.(*ast.FuncLit)
+	if !ok {
+		return c.unlocksOwnLock(fn, call)
+	}
+	calls := 0
+	owned := true
+	ast.Inspect(lit.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			calls++
+			owned = owned && c.unlocksOwnLock(fn, n)
+			return false
+		}
+		return owned
+	})
+	return owned && calls != 0
+}
+
 // unlocksOwnLock reports whether call is X.Unlock() or X.RUnlock() from
 // package sync, and the function at fn, outside its function literals, calls
-// the matching X.Lock() or X.RLock().
+// the matching X.Lock() or X.RLock() before it.
 func (c *checker) unlocksOwnLock(fn inspector.Cursor, call *ast.CallExpr) bool {
 	unlock := c.callee(call)
 	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
@@ -378,7 +398,7 @@ func (c *checker) unlocksOwnLock(fn inspector.Cursor, call *ast.CallExpr) bool {
 			return false
 		case *ast.CallExpr:
 			s, ok := ast.Unparen(n.Fun).(*ast.SelectorExpr)
-			if ok && isFunc(c.callee(n), "sync", lock) && types.ExprString(s.X) == recv {
+			if ok && n.Pos() < call.Pos() && isFunc(c.callee(n), "sync", lock) && types.ExprString(s.X) == recv {
 				found = true
 			}
 		}
@@ -428,13 +448,7 @@ func (c *checker) inBubble(cur inspector.Cursor) bool {
 
 // checkMethodTests reports top-level TestFooBar and BenchmarkFooBar functions
 // whose name splits unambiguously into a type Foo of the package and one of
-// its declared methods Bar.
-//
-// TODO: a name that runs a suffix into the method, such as
-// TestLifecycleSyncRecords for Lifecycle.Sync, is not reported because only a
-// suffix after "_" is accepted as a variant. Accept an upper-case suffix after
-// Bar when no other split explains the name, then rescan apisdkgen, gomode,
-// mddb and caic and move the new hits into TestFoo subtests.
+// its declared methods Bar, optionally followed by a variant.
 func (c *checker) checkMethodTests() {
 	idx := c.indexMethods()
 	for _, file := range c.files {
@@ -569,7 +583,9 @@ type methodIndex struct {
 // upper cased, optionally followed by an underscore and a variant name. A
 // candidate that is also the name of a package-level function or type is
 // that declaration's test instead, and more than one candidate method is
-// ambiguous.
+// ambiguous. Only when no such split names a method does
+// [methodIndex.lookupVariant] try a variant that starts with an upper-case
+// letter.
 func (idx methodIndex) lookup(suffix string) (typeMethod, bool) {
 	var found []typeMethod
 	for i := range len(suffix) + 1 {
@@ -582,10 +598,41 @@ func (idx methodIndex) lookup(suffix string) (typeMethod, bool) {
 		}
 		found = append(found, idx.methods[key]...)
 	}
+	if len(found) == 0 {
+		found = idx.lookupVariant(suffix)
+	}
 	if len(found) != 1 {
 		return typeMethod{}, false
 	}
 	return found[0], true
+}
+
+// lookupVariant returns the methods named by the longest TypeMethod or
+// Type_Method prefix of suffix that an upper-case letter follows, so that
+// method SyncRecords wins over method Sync in TestTypeSyncRecordsVariant. It
+// returns nil when a package-level function or type whose name is longer than
+// the type's ends at a word boundary of suffix: TestFooBarBaz then tests
+// FooBar, not method Foo.Bar.
+func (idx methodIndex) lookupVariant(suffix string) []typeMethod {
+	var found []typeMethod
+	for i := 1; i < len(suffix); i++ {
+		if r, _ := utf8.DecodeRuneInString(suffix[i:]); unicode.IsUpper(r) && len(idx.methods[suffix[:i]]) != 0 {
+			found = idx.methods[suffix[:i]]
+		}
+	}
+	if len(found) != 1 {
+		return found
+	}
+	for i := len(upperFirst(found[0].typ)) + 1; i <= len(suffix); i++ {
+		r, _ := utf8.DecodeRuneInString(suffix[i:])
+		if i != len(suffix) && r != '_' && !unicode.IsUpper(r) {
+			continue
+		}
+		if _, ok := idx.names[suffix[:i]]; ok {
+			return nil
+		}
+	}
+	return found
 }
 
 // ownership decides whether a deferred call in a helper releases only what

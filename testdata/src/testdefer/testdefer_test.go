@@ -14,7 +14,6 @@ import (
 
 func TestDefer(t *testing.T) {
 	var mu sync.Mutex
-	mu.Lock()
 	defer mu.Unlock() // want `testdefer: replace defer with t.Cleanup in a function taking a testing parameter; Cleanup also waits for parallel subtests`
 	t.Run("sub", func(st *testing.T) {
 		defer st.Log("done") // want `testdefer: replace defer with st.Cleanup`
@@ -57,6 +56,49 @@ func TestAccepted(t *testing.T) {
 	panic("boom")
 }
 
+// A test body releasing a lock it takes keeps defer.
+func TestLockPair(t *testing.T) {
+	var mu sync.Mutex
+	mu.Lock()
+	defer mu.Unlock()
+	s := &sink{}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var rw sync.RWMutex
+	rw.RLock()
+	defer rw.RUnlock()
+	t.Run("sub", func(t *testing.T) {
+		rw.Lock()
+		defer rw.Unlock()
+	})
+	var other sync.Mutex
+	other.Lock()
+	defer func() { other.Unlock() }()
+}
+
+// An unlock needs the matching lock on the same receiver in the same function.
+func TestUnmatchedUnlock(t *testing.T) {
+	var mu, other sync.Mutex
+	other.Lock()
+	defer mu.Unlock() // want `testdefer: replace defer with t.Cleanup`
+	var rw sync.RWMutex
+	rw.RLock()
+	defer rw.Unlock() // want `testdefer: replace defer with t.Cleanup`
+	t.Run("sub", func(t *testing.T) {
+		defer other.Unlock() // want `testdefer: replace defer with t.Cleanup`
+	})
+	func() { rw.Lock() }()
+	defer rw.Unlock() // want `testdefer: replace defer with t.Cleanup`
+	mu.Lock()
+	defer func() { // want `testdefer: replace defer with t.Cleanup`
+		mu.Unlock()
+		t.Log("unlocked")
+	}()
+	defer func() {}() // want `testdefer: replace defer with t.Cleanup`
+	var fresh sync.Mutex
+	defer func() { fresh.Unlock() }() // want `testdefer: replace defer with t.Cleanup`
+}
+
 // A helper releasing what the test shares with it is reported.
 func helper(t *testing.T, f *os.File) {
 	defer f.Close() // want `testdefer: replace defer with t.Cleanup`
@@ -72,6 +114,12 @@ type sink struct{ mu sync.Mutex }
 
 func unlockOnly(t *testing.T, s *sink) {
 	defer s.mu.Unlock() // want `testdefer: replace defer with t.Cleanup`
+}
+
+// A lock taken after the deferred unlock is not released by it.
+func unlockBeforeLock(t *testing.T, s *sink) {
+	defer s.mu.Unlock() // want `testdefer: replace defer with t.Cleanup`
+	s.mu.Lock()
 }
 
 type server struct{}

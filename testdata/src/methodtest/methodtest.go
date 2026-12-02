@@ -30,3 +30,19 @@ type Reader interface{ Read() }
 var fooOther = 1
 
 func (Foo) Other() {}
+
+// Lifecycle.SyncRecords extends the name of Lifecycle.Sync.
+type Lifecycle struct{}
+
+func (*Lifecycle) Sync() {}
+
+func (*Lifecycle) SyncRecords() {}
+
+// PipeRun is a type whose name extends Pipe.Run.
+type Pipe struct{}
+
+func (Pipe) Run() {}
+
+type PipeRun struct{}
+
+func (PipeRun) Stop() {}
