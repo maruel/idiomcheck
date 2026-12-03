@@ -449,6 +449,14 @@ func (c *checker) inBubble(cur inspector.Cursor) bool {
 // checkMethodTests reports top-level TestFooBar and BenchmarkFooBar functions
 // whose name splits unambiguously into a type Foo of the package and one of
 // its declared methods Bar, optionally followed by a variant.
+//
+// TODO: a test named after a type and a behavior that is not a method, such as
+// TestRouterRecordsMetrics for a Router without a RecordsMetrics method, is not
+// reported, so one type's tests can spread over several top-level functions.
+// Report TestFooX when Foo is a package type with methods and no split of X
+// names a method or a package-level declaration, asking to fold it into TestFoo
+// as a subtest. Measure the findings on consumer repositories first: the rule
+// may flag scenario tests that are better left alone.
 func (c *checker) checkMethodTests() {
 	idx := c.indexMethods()
 	for _, file := range c.files {
