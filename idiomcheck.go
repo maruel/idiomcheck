@@ -18,6 +18,9 @@
 //     literal passed to synctest.Test.
 //   - methodtest: a top-level TestFooBar or BenchmarkFooBar where Foo is a
 //     type with method Bar, which belongs in TestFoo as t.Run("Bar", ...).
+//   - consttype: a const declaration written with a type conversion on the
+//     right-hand side (const Foo = Bar("foo")) instead of an explicit type on
+//     the left-hand side (const Foo Bar = "foo").
 //
 // Each diagnostic message starts with its rule name, which is also its
 // category.
@@ -43,7 +46,7 @@ import (
 // Analyzer reports every idiomcheck rule.
 var Analyzer = &analysis.Analyzer{
 	Name:     "idiomcheck",
-	Doc:      "reports t.Helper calls, map[K]bool sets, defer and unbubbled time.Sleep in tests, and top-level tests of a method",
+	Doc:      "reports t.Helper calls, map[K]bool sets, defer and unbubbled time.Sleep in tests, top-level tests of a method, and conversion-typed consts",
 	URL:      "https://github.com/maruel/idiomcheck",
 	Requires: []*analysis.Analyzer{inspect.Analyzer},
 	Run:      run,
@@ -52,6 +55,7 @@ var Analyzer = &analysis.Analyzer{
 // Rule names prefix each diagnostic message and set its category.
 const (
 	ruleBoolSet    = "boolset"
+	ruleConstType  = "consttype"
 	ruleMethodTest = "methodtest"
 	ruleTestDefer  = "testdefer"
 	ruleTestHelper = "testhelper"
@@ -116,6 +120,37 @@ func (c *checker) callee(call *ast.CallExpr) *types.Func {
 // the package with import path pkg.
 func isFunc(fn *types.Func, pkg, name string) bool {
 	return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == pkg && fn.Name() == name
+}
+
+// constAssignable reports whether a constant expression of type arg can be
+// assigned directly to a const of type target without a conversion.
+func constAssignable(arg, target types.Type) bool {
+	if arg == nil || target == nil {
+		return false
+	}
+	ab, ok := arg.(*types.Basic)
+	if !ok || ab.Info()&types.IsUntyped == 0 {
+		return types.AssignableTo(arg, target)
+	}
+	tb, ok := target.Underlying().(*types.Basic)
+	if !ok {
+		return false
+	}
+	ti := tb.Info()
+	switch ab.Kind() {
+	case types.UntypedBool:
+		return ti&types.IsBoolean != 0
+	case types.UntypedString:
+		return ti&types.IsString != 0
+	case types.UntypedInt, types.UntypedRune:
+		return ti&(types.IsInteger|types.IsFloat|types.IsComplex) != 0
+	case types.UntypedFloat:
+		return ti&(types.IsFloat|types.IsComplex) != 0
+	case types.UntypedComplex:
+		return ti&types.IsComplex != 0
+	default:
+		return false
+	}
 }
 
 // testingParam returns the name of the testing type t is: "T", "B" or "F"
@@ -486,6 +521,59 @@ func (c *checker) checkMethodTests() {
 	}
 }
 
+// checkConstType reports const declarations written with a redundant type
+// conversion on the right-hand side instead of an explicit type on the
+// left-hand side.
+func (c *checker) checkConstType() {
+	for _, file := range c.files {
+		var src []byte
+		for cur := range file.Preorder((*ast.GenDecl)(nil)) {
+			decl, _ := cur.Node().(*ast.GenDecl)
+			if decl.Tok != token.CONST {
+				continue
+			}
+			for _, raw := range decl.Specs {
+				spec, ok := raw.(*ast.ValueSpec)
+				if !ok || spec.Type != nil || len(spec.Names) != 1 || len(spec.Values) != 1 {
+					continue
+				}
+				call, ok := ast.Unparen(spec.Values[0]).(*ast.CallExpr)
+				if !ok || len(call.Args) != 1 {
+					continue
+				}
+				funTV := c.pass.TypesInfo.Types[call.Fun]
+				if !funTV.IsType() {
+					continue
+				}
+				argTV := c.pass.TypesInfo.Types[call.Args[0]]
+				if argTV.Value == nil || !constAssignable(argTV.Type, funTV.Type) {
+					continue
+				}
+				if src == nil {
+					src, _ = c.pass.ReadFile(c.pass.Fset.File(spec.Pos()).Name())
+				}
+				tf := c.pass.Fset.File(spec.Pos())
+				typeExpr := types.ExprString(call.Fun)
+				var fixes []analysis.SuggestedFix
+				if src != nil {
+					funText := string(src[tf.Offset(call.Fun.Pos()):tf.Offset(call.Fun.End())])
+					argText := string(src[tf.Offset(call.Args[0].Pos()):tf.Offset(call.Args[0].End())])
+					typeExpr = funText
+					fixes = []analysis.SuggestedFix{{
+						Message: "Move the constant type to the left-hand side",
+						TextEdits: []analysis.TextEdit{
+							{Pos: spec.Names[0].End(), End: spec.Names[0].End(), NewText: []byte(" " + funText)},
+							{Pos: spec.Values[0].Pos(), End: spec.Values[0].End(), NewText: []byte(argText)},
+						},
+					}}
+				}
+				c.report(ruleConstType, spec, fmt.Sprintf("declare %s with an explicit type on the left-hand side (%s %s = ...)",
+					spec.Names[0].Name, spec.Names[0].Name, typeExpr), fixes...)
+			}
+		}
+	}
+}
+
 // indexMethods indexes the declared methods of the named non-interface types
 // of the package under test, along with its function and type names. For an
 // external test package, the package under test is the import it is named
@@ -571,6 +659,7 @@ func run(pass *analysis.Pass) (any, error) {
 	newBoolSets(c).check()
 	c.checkTestBodies()
 	c.checkMethodTests()
+	c.checkConstType()
 	return nil, nil //nolint:nilnil // The analyzer produces no facts or result.
 }
 

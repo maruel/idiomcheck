@@ -3,8 +3,8 @@
 idiomcheck reports invalid Go code from my own arbitrary rules. If you don't
 like my own arbitrary rules, don't use this linter.
 
-Each diagnostic starts with the name of its rule. Only the `testhelper` rule
-carries a fix: the others need a judgment call.
+Each diagnostic starts with the name of its rule. Only `testhelper` and
+`consttype` carry fixes: the others need a judgment call.
 
 ## Command line
 
@@ -115,6 +115,12 @@ exception with `//nolint:idiomcheck // reason`.
   `TestFooBarBazX` names `Bar` or, when declared, `BarBaz`. It is accepted when
   a package-level function or type whose name is longer than `Foo` ends at a
   word boundary of the name, such as type `FooBar`.
+- `consttype`: a single-name `const` declaration with no explicit type on the
+  left-hand side whose value is a type conversion (`const Foo = Bar("foo")`)
+  that can be written with an explicit type on the left-hand side
+  (`const Foo Bar = "foo"`). Carries a fix moving the type to the left-hand
+  side. Conversions that are required by the language (such as `int64(x)` for a
+  typed `int32` constant `x`, or `string(65)`) are accepted.
 - Generated files are skipped.
 
 ## License

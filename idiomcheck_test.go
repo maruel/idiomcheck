@@ -14,9 +14,11 @@ import (
 
 func TestAnalyzer(t *testing.T) {
 	dir := analysistest.TestData()
-	t.Run("testhelper", func(t *testing.T) {
-		analysistest.RunWithSuggestedFixes(t, dir, Analyzer, "testhelper")
-	})
+	for _, pkg := range []string{"consttype", "testhelper"} {
+		t.Run(pkg, func(t *testing.T) {
+			analysistest.RunWithSuggestedFixes(t, dir, Analyzer, pkg)
+		})
+	}
 	for _, pkg := range []string{"boolset", "boolsetvariant", "boolsetxtest", "methodtest", "methodxtest", "testdefer", "testsleep"} {
 		t.Run(pkg, func(t *testing.T) {
 			analysistest.Run(t, dir, Analyzer, pkg)
