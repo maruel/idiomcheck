@@ -19,7 +19,7 @@ func TestAnalyzer(t *testing.T) {
 			analysistest.RunWithSuggestedFixes(t, dir, Analyzer, pkg)
 		})
 	}
-	for _, pkg := range []string{"boolset", "boolsetvariant", "boolsetxtest", "methodtest", "methodxtest", "testdefer", "testsleep"} {
+	for _, pkg := range []string{"boolset", "boolsetvariant", "boolsetxtest", "methodtest", "methodxtest", "testdefer", "testsleep", "testslog"} {
 		t.Run(pkg, func(t *testing.T) {
 			analysistest.Run(t, dir, Analyzer, pkg)
 		})

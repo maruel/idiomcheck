@@ -21,6 +21,8 @@
 //   - consttype: a const declaration written with a type conversion on the
 //     right-hand side (const Foo = Bar("foo")) instead of an explicit type on
 //     the left-hand side (const Foo Bar = "foo").
+//   - testslog: a slog.Default call in a _test.go file outside Example
+//     functions and TestMain; route test logs through t.Output() instead.
 //
 // Each diagnostic message starts with its rule name, which is also its
 // category.
@@ -46,7 +48,7 @@ import (
 // Analyzer reports every idiomcheck rule.
 var Analyzer = &analysis.Analyzer{
 	Name:     "idiomcheck",
-	Doc:      "reports t.Helper calls, map[K]bool sets, defer and unbubbled time.Sleep in tests, top-level tests of a method, and conversion-typed consts",
+	Doc:      "reports t.Helper calls, map[K]bool sets, defer, unbubbled time.Sleep and slog.Default in tests, top-level tests of a method, and conversion-typed consts",
 	URL:      "https://github.com/maruel/idiomcheck",
 	Requires: []*analysis.Analyzer{inspect.Analyzer},
 	Run:      run,
@@ -60,6 +62,7 @@ const (
 	ruleTestDefer  = "testdefer"
 	ruleTestHelper = "testhelper"
 	ruleTestSleep  = "testsleep"
+	ruleTestSlog   = "testslog"
 )
 
 // testPrefixes maps the testing type of a test function's parameter to the
@@ -312,6 +315,9 @@ func (c *checker) checkTestBodies() {
 				if isFunc(c.callee(n), "time", "Sleep") && !c.inBubble(cur) {
 					c.report(ruleTestSleep, n, "time.Sleep in a test waits on the real clock; synchronize explicitly or sleep inside synctest.Test")
 				}
+				if isFunc(c.callee(n), "log/slog", "Default") && !c.inExampleOrMain(cur) {
+					c.report(ruleTestSlog, n, "slog.Default in a test writes to process stderr; route test logs through t.Output() instead")
+				}
 			}
 		}
 	}
@@ -475,6 +481,21 @@ func (c *checker) inBubble(cur inspector.Cursor) bool {
 		}
 		call, _ := fc.Parent().Node().(*ast.CallExpr)
 		if isFunc(c.callee(call), "testing/synctest", "Test") {
+			return true
+		}
+	}
+	return false
+}
+
+// inExampleOrMain reports whether cur is inside a top-level Example function
+// or TestMain, neither of which receives a testing.TB.
+func (*checker) inExampleOrMain(cur inspector.Cursor) bool {
+	for fc := range cur.Enclosing((*ast.FuncDecl)(nil)) {
+		decl, _ := fc.Node().(*ast.FuncDecl)
+		if decl.Recv != nil {
+			continue
+		}
+		if decl.Name.Name == "TestMain" || strings.HasPrefix(decl.Name.Name, "Example") {
 			return true
 		}
 	}

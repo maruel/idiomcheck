@@ -121,6 +121,9 @@ exception with `//nolint:idiomcheck // reason`.
   (`const Foo Bar = "foo"`). Carries a fix moving the type to the left-hand
   side. Conversions that are required by the language (such as `int64(x)` for a
   typed `int32` constant `x`, or `string(65)`) are accepted.
+- `testslog`: a `slog.Default()` call in a `_test.go` file outside `Example`
+  functions and `TestMain`. Route test logs through `t.Output()` instead so
+  passing tests stay quiet and failing tests include their logs.
 - Generated files are skipped.
 
 ## License
