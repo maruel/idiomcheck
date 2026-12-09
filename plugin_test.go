@@ -19,6 +19,7 @@ import (
 )
 
 func TestRegistered(t *testing.T) {
+	t.Parallel()
 	newPlugin, err := register.GetPlugin("idiomcheck")
 	if err != nil {
 		t.Fatal(err)
@@ -47,6 +48,7 @@ func TestRegistered(t *testing.T) {
 // directives suppress every rule and satisfy nolintlint, which rejects them
 // without a reason; without them, each rule is reported once.
 func TestNolint(t *testing.T) {
+	t.Parallel()
 	bin := filepath.Join(t.TempDir(), "gcl")
 	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "./testdata/gcl/main.go") //nolint:gosec // bin is in the test's temporary directory.
 	if out, err := build.CombinedOutput(); err != nil {
@@ -77,11 +79,13 @@ func TestNolint(t *testing.T) {
 		return string(out), err
 	}
 	t.Run("suppressed", func(t *testing.T) {
+		t.Parallel()
 		if out, err := lint(t, nil, ""); err != nil || out != "" {
 			t.Fatalf("got %v:\n%s", err, out)
 		}
 	})
 	t.Run("reported", func(t *testing.T) {
+		t.Parallel()
 		out, err := lint(t, regexp.MustCompile(`\s*//nolint:idiomcheck // .*`), "")
 		if err == nil {
 			t.Fatalf("expected issues:\n%s", out)
@@ -100,6 +104,7 @@ func TestNolint(t *testing.T) {
 		}
 	})
 	t.Run("unexplained", func(t *testing.T) {
+		t.Parallel()
 		out, err := lint(t, regexp.MustCompile(`(//nolint:idiomcheck) // .*`), "$1")
 		if n := strings.Count(out, "(nolintlint)"); err == nil || n != 5 {
 			t.Fatalf("got %d nolintlint issues, %v:\n%s", n, err, out)

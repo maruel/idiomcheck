@@ -13,6 +13,7 @@ import (
 )
 
 func TestAnalyzer(t *testing.T) {
+	t.Parallel()
 	dir := analysistest.TestData()
 	for _, pkg := range []string{"consttype", "testhelper"} {
 		t.Run(pkg, func(t *testing.T) {
@@ -21,6 +22,7 @@ func TestAnalyzer(t *testing.T) {
 	}
 	for _, pkg := range []string{"boolset", "boolsetvariant", "boolsetxtest", "methodtest", "methodxtest", "testdefer", "testsleep", "testslog"} {
 		t.Run(pkg, func(t *testing.T) {
+			t.Parallel()
 			analysistest.Run(t, dir, Analyzer, pkg)
 		})
 	}
