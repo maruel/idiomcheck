@@ -3,7 +3,7 @@
 package boolset
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"maps"
 	"slices"
 )
