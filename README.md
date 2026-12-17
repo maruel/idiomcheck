@@ -124,6 +124,36 @@ exception with `//nolint:idiomcheck // reason`.
 - `testslog`: a `slog.Default()` call in a `_test.go` file outside `Example`
   functions and `TestMain`. Route test logs through `t.Output()` instead so
   passing tests stay quiet and failing tests include their logs.
+- `testgoroutine`: a `Fatal`, `Fatalf`, `FailNow`, `Skip`, `Skipf` or
+  `SkipNow` call on a testing value that runs on another goroutine than the
+  one owning that value. There `FailNow` exits only that goroutine, so the
+  test hangs until its timeout instead of failing; report with `Error` and
+  return. A call to a fatal helper counts: a function, in any package, that
+  calls one of these methods on a testing parameter or passes it to another
+  fatal helper, outside its own goroutines. The goroutines are the call and
+  the function literal of a `go` statement, a function literal passed to
+  `sync.WaitGroup.Go`, `errgroup.Group.Go` or `TryGo`, `testing.T.Run`,
+  `testing.B.RunParallel` or `http.ServeMux.HandleFunc`, converted or
+  assigned to `http.HandlerFunc`, or passed to a function, in any package,
+  that calls that parameter in one of these goroutines or passes it on. A
+  literal bound once to a local variable counts through the variable. The
+  testing value must come from outside: a parameter of a function literal
+  inside the goroutine is its own, as is any variable declared there, such
+  as the `t` of `t.Run` or `synctest.Test`. A literal passed to `t.Cleanup`
+  runs on the test goroutine, and an `http.RoundTripper` on its caller's.
+  A handler served on the goroutine creating it is accepted: its `ServeHTTP`
+  method is called, it is called, or it is passed to a function that does so,
+  in the same function. The handler is followed through conversions,
+  middleware calls returning a handler, struct literals, field selections,
+  assignments, ranges, and methods such as `ServeMux.HandleFunc`, into their
+  receiver. A handler returned from a function counts as served elsewhere,
+  even when the caller serves it. A handler, or a mux holding it, both served
+  there and passed to a server is accepted, a missed report. A function value
+  stored in a struct, map or slice and called later is not followed.
+  `go vet`'s `testinggoroutine`, run by golangci-lint's `govet`, reports a
+  direct call in a `go` statement's literal or launched function within a
+  function taking `*testing.T` or `*testing.B`; this rule leaves those alone
+  so one mistake gets one report.
 - Generated files are skipped.
 
 ## License

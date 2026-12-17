@@ -44,7 +44,8 @@ func TestRegistered(t *testing.T) {
 }
 
 // TestNolint runs golangci-lint built with the plugin on testdata/nolint,
-// which holds one violation of each rule. Its reasoned //nolint:idiomcheck
+// which holds one violation of each rule; the testgoroutine one needs a fact
+// of package fixture/check. Its reasoned //nolint:idiomcheck
 // directives suppress every rule and satisfy nolintlint, which rejects them
 // without a reason; without them, each rule is reported once.
 func TestNolint(t *testing.T) {
@@ -98,7 +99,7 @@ func TestNolint(t *testing.T) {
 			}
 		}
 		slices.Sort(rules)
-		want := []string{ruleBoolSet, ruleMethodTest, ruleTestDefer, ruleTestHelper, ruleTestSleep}
+		want := []string{ruleBoolSet, ruleMethodTest, ruleTestDefer, ruleTestGoroutine, ruleTestHelper, ruleTestSleep}
 		if !slices.Equal(rules, want) {
 			t.Fatalf("got rules %v, want %v:\n%s", rules, want, out)
 		}
@@ -106,7 +107,7 @@ func TestNolint(t *testing.T) {
 	t.Run("unexplained", func(t *testing.T) {
 		t.Parallel()
 		out, err := lint(t, regexp.MustCompile(`(//nolint:idiomcheck) // .*`), "$1")
-		if n := strings.Count(out, "(nolintlint)"); err == nil || n != 5 {
+		if n := strings.Count(out, "(nolintlint)"); err == nil || n != 6 {
 			t.Fatalf("got %d nolintlint issues, %v:\n%s", n, err, out)
 		}
 	})

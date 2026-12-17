@@ -23,6 +23,10 @@
 //     the left-hand side (const Foo Bar = "foo").
 //   - testslog: a slog.Default call in a _test.go file outside Example
 //     functions and TestMain; route test logs through t.Output() instead.
+//   - testgoroutine: a Fatal, FailNow or Skip call, direct or through a
+//     helper, on a testing value captured by code that runs on another
+//     goroutine, such as a WaitGroup.Go function or an HTTP handler; there it
+//     exits only that goroutine and the test hangs.
 //
 // Each diagnostic message starts with its rule name, which is also its
 // category.
@@ -48,21 +52,22 @@ import (
 // Analyzer reports every idiomcheck rule.
 var Analyzer = &analysis.Analyzer{
 	Name:     "idiomcheck",
-	Doc:      "reports t.Helper calls, map[K]bool sets, defer, unbubbled time.Sleep and slog.Default in tests, top-level tests of a method, and conversion-typed consts",
+	Doc:      "reports t.Helper calls, map[K]bool sets, defer, unbubbled time.Sleep and slog.Default in tests, top-level tests of a method, conversion-typed consts, and t.Fatal off the test goroutine",
 	URL:      "https://github.com/maruel/idiomcheck",
-	Requires: []*analysis.Analyzer{inspect.Analyzer},
+	Requires: []*analysis.Analyzer{inspect.Analyzer, testGoroutineAnalyzer},
 	Run:      run,
 }
 
 // Rule names prefix each diagnostic message and set its category.
 const (
-	ruleBoolSet    = "boolset"
-	ruleConstType  = "consttype"
-	ruleMethodTest = "methodtest"
-	ruleTestDefer  = "testdefer"
-	ruleTestHelper = "testhelper"
-	ruleTestSleep  = "testsleep"
-	ruleTestSlog   = "testslog"
+	ruleBoolSet       = "boolset"
+	ruleConstType     = "consttype"
+	ruleMethodTest    = "methodtest"
+	ruleTestDefer     = "testdefer"
+	ruleTestGoroutine = "testgoroutine"
+	ruleTestHelper    = "testhelper"
+	ruleTestSleep     = "testsleep"
+	ruleTestSlog      = "testslog"
 )
 
 // testPrefixes maps the testing type of a test function's parameter to the
@@ -80,6 +85,25 @@ type checker struct {
 	generated map[*token.File]struct{}
 }
 
+// newChecker returns the checker of pass, its files sorted out.
+func newChecker(pass *analysis.Pass) *checker {
+	insp, _ := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
+	c := &checker{pass: pass, generated: map[*token.File]struct{}{}}
+	for cur := range insp.Root().Children() {
+		f, ok := cur.Node().(*ast.File)
+		if !ok {
+			continue
+		}
+		c.all = append(c.all, cur)
+		if ast.IsGenerated(f) {
+			c.generated[pass.Fset.File(f.Pos())] = struct{}{}
+		} else {
+			c.files = append(c.files, cur)
+		}
+	}
+	return c
+}
+
 // report emits a diagnostic for rule over node.
 func (c *checker) report(rule string, node ast.Node, msg string, fixes ...analysis.SuggestedFix) {
 	c.reportAt(rule, node.Pos(), node.End(), msg, fixes...)
@@ -87,13 +111,18 @@ func (c *checker) report(rule string, node ast.Node, msg string, fixes ...analys
 
 // reportAt emits a diagnostic for rule over [pos, end).
 func (c *checker) reportAt(rule string, pos, end token.Pos, msg string, fixes ...analysis.SuggestedFix) {
-	c.pass.Report(analysis.Diagnostic{
+	c.pass.Report(diagnostic(rule, pos, end, msg, fixes...))
+}
+
+// diagnostic returns the diagnostic for rule over [pos, end).
+func diagnostic(rule string, pos, end token.Pos, msg string, fixes ...analysis.SuggestedFix) analysis.Diagnostic {
+	return analysis.Diagnostic{
 		Pos:            pos,
 		End:            end,
 		Category:       rule,
 		Message:        rule + ": " + msg,
 		SuggestedFixes: fixes,
-	})
+	}
 }
 
 // isGenerated reports whether pos is in a generated file.
@@ -662,25 +691,16 @@ func upperFirst(s string) string {
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	insp, _ := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
-	c := &checker{pass: pass, generated: map[*token.File]struct{}{}}
-	for cur := range insp.Root().Children() {
-		f, ok := cur.Node().(*ast.File)
-		if !ok {
-			continue
-		}
-		c.all = append(c.all, cur)
-		if ast.IsGenerated(f) {
-			c.generated[pass.Fset.File(f.Pos())] = struct{}{}
-		} else {
-			c.files = append(c.files, cur)
-		}
-	}
+	c := newChecker(pass)
 	c.checkTestHelper()
 	newBoolSets(c).check()
 	c.checkTestBodies()
 	c.checkMethodTests()
 	c.checkConstType()
+	diags, _ := pass.ResultOf[testGoroutineAnalyzer].([]analysis.Diagnostic)
+	for _, d := range diags {
+		pass.Report(d)
+	}
 	return nil, nil //nolint:nilnil // The analyzer produces no facts or result.
 }
 
