@@ -51,7 +51,7 @@ func TestRegistered(t *testing.T) {
 func TestNolint(t *testing.T) {
 	t.Parallel()
 	bin := filepath.Join(t.TempDir(), "gcl")
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "./testdata/gcl/main.go") //nolint:gosec // bin is in the test's temporary directory.
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "./testdata/gcl/main.go")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
