@@ -2,6 +2,8 @@
 // source code is governed by the Apache v2 license that can be found in the
 // LICENSE file.
 
+// idiomcheck CLI: singlechecker entry point, -fix and -json flags
+
 // Command idiomcheck reports Go code that breaks the idiomcheck rules.
 //
 // Usage: idiomcheck [-fix] [-json] packages...

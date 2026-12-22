@@ -2,6 +2,8 @@
 // source code is governed by the Apache v2 license that can be found in the
 // LICENSE file.
 
+// Analyzer: rule list, testhelper, testdefer, testsleep, testslog, methodtest, consttype checks
+
 // Package idiomcheck reports Go code that breaks mandatory Go idioms:
 //
 //   - testhelper: a call to Helper from package testing, since its stack
