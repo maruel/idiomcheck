@@ -21,4 +21,5 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `scripts/install-git-hooks.sh`: Configures this checkout to run the repository's versioned Git hooks.
 - `scripts/lint_binaries.py`: Lint git-tracked files for unexpected binary data and executable files.
 - `scripts/update_agents_file_index.py`: AGENTS_INDEX.md generation, first-line topic validation
+- `testfile.go`: Rule testfile: test files not named after their source file and package.
 - `testgoroutine.go`: Rule testgoroutine: FailNow and SkipNow calls off the test goroutine.

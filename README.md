@@ -154,6 +154,19 @@ exception with `//nolint:idiomcheck // reason`.
   direct call in a `go` statement's literal or launched function within a
   function taking `*testing.T` or `*testing.B`; this rule leaves those alone
   so one mistake gets one report.
+- `testfile`: a test file not named after its source and package. Tests of
+  `foo.go` go in `foo_test.go` when in package `foo`, and in
+  `foo_external_test.go` when in package `foo_test`. Move each misplaced test to
+  the file of the source it covers; a test spanning several sources goes with
+  the one that owns the behavior. The source is looked up on disk, so a `foo.go`
+  excluded from the build counts. Two kinds of files are accepted under any
+  name:
+  - a build-constrained one, by a `//go:build` line or a name such as
+    `foo_linux_test.go`;
+  - `example_test.go`.
+
+  Suppress it with a comment at the end of the `package` line. On the line
+  above, golangci-lint applies the comment to the whole file.
 - Generated files are skipped.
 
 ## License

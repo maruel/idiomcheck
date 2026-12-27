@@ -62,7 +62,7 @@ func TestNolint(t *testing.T) {
 			t.Fatal(err)
 		}
 		if directive != nil {
-			for _, name := range []string{"fixture.go", "fixture_test.go"} {
+			for _, name := range []string{"fixture.go", "fixture_test.go", "orphan_test.go"} {
 				path := filepath.Join(dir, name)
 				src, err := os.ReadFile(path) //nolint:gosec // A fixture copy in the test's temporary directory.
 				if err != nil {
@@ -92,14 +92,14 @@ func TestNolint(t *testing.T) {
 			t.Fatalf("expected issues:\n%s", out)
 		}
 		var rules []string
-		issue := regexp.MustCompile(`^fixture(?:_test)?\.go:\d+:\d+: (\w+): .* \(idiomcheck\)$`)
+		issue := regexp.MustCompile(`^(?:fixture|fixture_test|orphan_test)\.go:\d+:\d+: (\w+): .* \(idiomcheck\)$`)
 		for line := range strings.Lines(out) {
 			if m := issue.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
 				rules = append(rules, m[1])
 			}
 		}
 		slices.Sort(rules)
-		want := []string{ruleBoolSet, ruleMethodTest, ruleTestDefer, ruleTestGoroutine, ruleTestHelper, ruleTestSleep}
+		want := []string{ruleBoolSet, ruleMethodTest, ruleTestDefer, ruleTestFile, ruleTestGoroutine, ruleTestHelper, ruleTestSleep}
 		if !slices.Equal(rules, want) {
 			t.Fatalf("got rules %v, want %v:\n%s", rules, want, out)
 		}
@@ -107,7 +107,7 @@ func TestNolint(t *testing.T) {
 	t.Run("unexplained", func(t *testing.T) {
 		t.Parallel()
 		out, err := lint(t, regexp.MustCompile(`(//nolint:idiomcheck) // .*`), "$1")
-		if n := strings.Count(out, "(nolintlint)"); err == nil || n != 6 {
+		if n := strings.Count(out, "(nolintlint)"); err == nil || n != 7 {
 			t.Fatalf("got %d nolintlint issues, %v:\n%s", n, err, out)
 		}
 	})

@@ -29,6 +29,10 @@
 //     helper, on a testing value captured by code that runs on another
 //     goroutine, such as a WaitGroup.Go function or an HTTP handler; there it
 //     exits only that goroutine and the test hangs.
+//   - testfile: a test file not named foo_test.go in package foo, or
+//     foo_external_test.go in package foo_test, after an existing foo.go; a
+//     file whose tests cannot move, such as a build-constrained one, is
+//     accepted.
 //
 // Each diagnostic message starts with its rule name, which is also its
 // category.
@@ -54,7 +58,7 @@ import (
 // Analyzer reports every idiomcheck rule.
 var Analyzer = &analysis.Analyzer{
 	Name:     "idiomcheck",
-	Doc:      "reports t.Helper calls, map[K]bool sets, defer, unbubbled time.Sleep and slog.Default in tests, top-level tests of a method, conversion-typed consts, and t.Fatal off the test goroutine",
+	Doc:      "reports t.Helper calls, map[K]bool sets, defer, unbubbled time.Sleep and slog.Default in tests, top-level tests of a method, conversion-typed consts, t.Fatal off the test goroutine, and test files without a source file",
 	URL:      "https://github.com/maruel/idiomcheck",
 	Requires: []*analysis.Analyzer{inspect.Analyzer, testGoroutineAnalyzer},
 	Run:      run,
@@ -66,6 +70,7 @@ const (
 	ruleConstType     = "consttype"
 	ruleMethodTest    = "methodtest"
 	ruleTestDefer     = "testdefer"
+	ruleTestFile      = "testfile"
 	ruleTestGoroutine = "testgoroutine"
 	ruleTestHelper    = "testhelper"
 	ruleTestSleep     = "testsleep"
@@ -479,6 +484,21 @@ func (c *checker) unlocksOwnLock(fn inspector.Cursor, call *ast.CallExpr) bool {
 	return found
 }
 
+// checkTestFiles reports the test files without a source file.
+func (c *checker) checkTestFiles() {
+	for _, cur := range c.files {
+		if !c.isTestFile(cur) {
+			continue
+		}
+		file, _ := cur.Node().(*ast.File)
+		path := c.pass.Fset.File(file.Pos()).Name()
+		f := testFile{file: file, path: path, stem: strings.TrimSuffix(path, "_test.go")}
+		if d, ok := f.diagnostic(); ok {
+			c.pass.Report(d)
+		}
+	}
+}
+
 // recovers reports whether call is a function literal calling the builtin
 // recover, a panic handler that only a deferred call can be.
 func (c *checker) recovers(call *ast.CallExpr) bool {
@@ -699,6 +719,7 @@ func run(pass *analysis.Pass) (any, error) {
 	c.checkTestBodies()
 	c.checkMethodTests()
 	c.checkConstType()
+	c.checkTestFiles()
 	diags, _ := pass.ResultOf[testGoroutineAnalyzer].([]analysis.Diagnostic)
 	for _, d := range diags {
 		pass.Report(d)

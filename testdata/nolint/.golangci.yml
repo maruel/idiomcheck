@@ -1,5 +1,8 @@
 # Only idiomcheck and nolintlint, which requires a reason and a linter name.
 version: "2"
+run:
+  # Another repository may be linting at the same time.
+  allow-parallel-runners: true
 linters:
   default: none
   enable:
